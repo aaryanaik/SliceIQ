@@ -1,6 +1,31 @@
-# SliceIQ — Customer Support Agent
+# SliceIQ — AI Customer-Support Agent
 
-A full-stack AI customer support agent for a pizza delivery company. Powered by Claude claude-sonnet-4-6 using the ReAct (Reason + Act) prompting pattern, with a streaming React chat UI, JWT authentication, and a PostgreSQL database.
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
+![Node](https://img.shields.io/badge/Node.js-18%2B-339933?logo=node.js&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![Prisma](https://img.shields.io/badge/Prisma-5-2D3748?logo=prisma&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14%2B-4169E1?logo=postgresql&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-yellow.svg)
+
+A full-stack AI customer-support agent for a pizza-delivery service. Built with a ReAct (Reason + Act) tool-calling loop powered by **Llama 3.3 70B via Groq**, a streaming React chat UI over Server-Sent Events, JWT authentication, and a PostgreSQL database.
+
+Handles **7 conversational intents** end-to-end — order tracking, menu queries, wrong-order reports, refunds, cancellations, complaints, and human escalation — grounding every reply in live database state and gating irreversible actions like refunds behind explicit user confirmation.
+
+---
+
+## Screenshots
+
+**Live agent answering a menu query, grounded in real database data**
+
+![SliceIQ chat — agent answering with live menu data](docs/screenshots/03-menu-conversation.png)
+
+**Login screen**
+
+![SliceIQ login](docs/screenshots/01-login.png)
+
+**Welcome screen with quick replies**
+
+![SliceIQ welcome with quick replies](docs/screenshots/02-welcome.png)
 
 ---
 
@@ -10,7 +35,7 @@ A full-stack AI customer support agent for a pizza delivery company. Powered by 
 |---|---|
 | Node.js | v18 or higher |
 | PostgreSQL | v14 or higher |
-| Anthropic API key | Any valid `sk-ant-...` key |
+| Groq API key | Any valid `gsk_...` key from [console.groq.com](https://console.groq.com) (free tier works) |
 
 ---
 
@@ -23,7 +48,7 @@ git clone <your-repo-url>
 cd sliceiq
 ```
 
-### 2. Copy environment variables and fill in values
+### 2. Configure environment variables
 
 ```bash
 cp .env.example backend/.env
@@ -31,7 +56,7 @@ cp .env.example backend/.env
 
 Open `backend/.env` and fill in:
 - `DATABASE_URL` — your PostgreSQL connection string
-- `ANTHROPIC_API_KEY` — your key from [console.anthropic.com](https://console.anthropic.com)
+- `GROQ_API_KEY` — your key from [console.groq.com](https://console.groq.com)
 - `JWT_SECRET` — any long random string (e.g. `openssl rand -hex 32`)
 - `PORT` — leave as `3001`
 
@@ -153,21 +178,23 @@ The following conversation walkthrough covers all 7 supported intents. Use `john
 sliceiq/
 ├── .gitignore               # Excludes .env, node_modules, dist
 ├── .env.example             # Template for environment variables
+├── LICENSE                  # MIT
 ├── README.md                # This file
-├── CODEBASE_GUIDE.md        # Deep annotated walkthrough of every file
+├── docs/screenshots/        # Demo screenshots used in this README
 │
 ├── backend/
 │   ├── package.json         # Backend dependencies + scripts
 │   ├── tsconfig.json        # TypeScript config
 │   ├── prisma/
 │   │   ├── schema.prisma    # Database schema (Customer, Order, Refund, etc.)
+│   │   ├── migrations/      # Versioned schema migrations
 │   │   └── seed.ts          # Test data seeder
 │   └── src/
 │       ├── index.ts         # Express app entry point
 │       ├── types/index.ts   # Shared TypeScript types
 │       ├── agent/
 │       │   ├── tools.ts     # 6 tool functions (DB operations)
-│       │   └── react-loop.ts # Claude ReAct loop
+│       │   └── react-loop.ts # ReAct agent loop
 │       ├── middleware/
 │       │   └── auth.ts      # JWT verification middleware
 │       └── routes/
@@ -200,16 +227,22 @@ sliceiq/
 
 ## Tech Decisions
 
-**Claude claude-sonnet-4-6 via `@anthropic-ai/sdk`** — The most capable mid-tier Claude model balances quality and speed for conversational support. The official SDK handles retries, streaming, and type safety out of the box.
+**Llama 3.3 70B via Groq (OpenAI-compatible function calling)** — Groq's free-tier inference for Llama 3.3 70B exposes an OpenAI-compatible function-calling API, which lets the agent loop be provider-agnostic — swapping to Anthropic or OpenAI is mostly renaming a handful of fields. Llama 3.3 70B is plenty capable for structured tool-calling workflows like this one.
 
 **ReAct pattern** — Rather than a single prompt, the agent alternates between reasoning (text) and acting (tool calls) in a loop. This dramatically reduces hallucination because the model must fetch real data before stating facts like order status or amounts.
 
 **Server-Sent Events (SSE)** — One-way streaming from server to client. Simpler than WebSockets for this use case (client sends a single message, server streams back tool call events + the final response), with native browser support and no extra libraries.
 
-**Prisma + PostgreSQL** — Prisma's schema-first approach gives type-safe DB access with zero hand-written SQL. Migrations are versioned and reproducible. PostgreSQL provides ACID transactions needed for the atomic `issue_refund` operation.
+**Prisma + PostgreSQL** — Prisma's schema-first approach gives type-safe DB access with zero hand-written SQL. Migrations are versioned and reproducible. PostgreSQL provides ACID transactions needed for the atomic `issue_refund` operation, plus a `UNIQUE` constraint on `Refund.orderId` that serializes concurrent refund attempts at the database level.
 
 **Express + TypeScript** — Lightweight, well-understood framework. TypeScript catches shape mismatches between layers (routes ↔ agent ↔ tools) at compile time.
 
 **React + Vite + Tailwind** — Fast HMR development loop. Tailwind eliminates the CSS maintenance overhead for a focused UI. No state management library needed — React `useState` suffices for a single-screen chat app.
 
 **JWT (stateless auth)** — Tokens are signed and verified entirely in memory; no session store required. The 7-day expiry balances convenience with security for a demo app.
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE) for full text.
